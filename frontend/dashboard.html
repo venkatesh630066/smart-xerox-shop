@@ -7,20 +7,69 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
+
     <header>
         <h1>SHOPKEEPER DASHBOARD</h1>
         <p>Received Customer Documents</p>
     </header>
 
     <main>
+
+        <section>
+            <h2>Customer Upload QR Code</h2>
+
+            <p>Customers can scan this QR code to upload documents.</p>
+
+            <div style="text-align:center; padding:20px;">
+                <div id="qrcode"
+                     style="display:inline-block; padding:15px; background:white;">
+                </div>
+
+                <p>Scan to Upload Documents</p>
+
+                <button class="btn" onclick="downloadQR()">
+                    Download QR Code
+                </button>
+            </div>
+        </section>
+
         <section>
             <h2>Uploaded Documents</h2>
+
             <button class="btn" onclick="loadFiles()">Refresh</button>
             <button class="btn" onclick="logout()">Logout</button>
+
             <div id="fileList">Loading documents...</div>
         </section>
+
     </main>
 
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script>
+        const customerURL = "https://smart-xerox-shop-1.onrender.com/index.html";
+
+        new QRCode(document.getElementById("qrcode"), {
+            text: customerURL,
+            width: 220,
+            height: 220
+        });
+
+        function downloadQR() {
+            const qrImage = document.querySelector("#qrcode img");
+
+            if (!qrImage) {
+                alert("QR Code is still loading. Please try again.");
+                return;
+            }
+
+            const link = document.createElement("a");
+            link.href = qrImage.src;
+            link.download = "Smart-Xerox-Shop-QR.png";
+            link.click();
+        }
+    </script>
+
     <script src="dashboard.js"></script>
+
 </body>
 </html>
