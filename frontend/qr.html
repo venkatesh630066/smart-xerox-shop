@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Xerox - QR Code</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f1f5f9;
+            text-align: center;
+            padding: 30px 15px;
+        }
+        .container {
+            background: white;
+            max-width: 420px;
+            margin: 30px auto;
+            padding: 25px;
+            border-radius: 15px;
+            box-shadow: 0 4px 15px #0002;
+        }
+        h1 { color: #1e40af; }
+        #qrcode {
+            display: flex;
+            justify-content: center;
+            margin: 25px 0;
+        }
+        #qrcode img, #qrcode canvas {
+            max-width: 100%;
+        }
+        button {
+            background: #2563eb;
+            color: white;
+            border: none;
+            padding: 13px 22px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Smart Xerox Shop</h1>
+    <h3>Scan & Upload Your Documents</h3>
+
+    <div id="qrcode"></div>
+
+    <p>Scan this QR code using your mobile camera.</p>
+    <button onclick="downloadQR()">Download QR Code</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+<script>
+    // Temporary local testing URL
+    const customerURL = "http://10.213.36.204:5500/index.html";
+
+    const qr = new QRCode(document.getElementById("qrcode"), {
+        text: customerURL,
+        width: 220,
+        height: 220
+    });
+
+    function downloadQR() {
+        const canvas = document.querySelector("#qrcode canvas");
+        if (!canvas) {
+            alert("QR Code not ready!");
+            return;
+        }
+
+        const link = document.createElement("a");
+        link.download = "Smart-Xerox-QR.png";
+        link.href = canvas.toDataURL("image/png");
+        link.click();
+    }
+</script>
+
+</body>
+</html>

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shopkeeper Dashboard</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <h1>SHOPKEEPER DASHBOARD</h1>
+        <p>Received Customer Documents</p>
+    </header>
+
+    <main>
+        <section>
+            <h2>Uploaded Documents</h2>
+            <button class="btn" onclick="loadFiles()">Refresh</button>
+            <button class="btn" onclick="logout()">Logout</button>
+            <div id="fileList">Loading documents...</div>
+        </section>
+    </main>
+
+    <script src="dashboard.js"></script>
+</body>
+</html>

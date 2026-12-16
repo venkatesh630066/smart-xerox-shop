@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Xerox Shop</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <h1>SMART XEROX SHOP</h1>
+        <p>Online Document Printing</p>
+    </header>
+
+    <main>
+        <section id="upload">
+            <h2>Send Your Documents</h2>
+            <p>Select PDF or image files to send to the shop.</p>
+
+            <form id="uploadForm">
+                <input
+                    type="file"
+                    id="documentInput"
+                    accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                    multiple
+                    required
+                >
+                <p>PDF, JPG, PNG only. Maximum 15 MB per file. Up to 10 files.</p>
+                <button type="submit" class="btn">Send Documents</button>
+            </form>
+
+            <p id="uploadStatus" role="status"></p>
+        </section>
+    </main>
+
+    <footer>
+        <p>© 2026 Smart Xerox Shop</p>
+    </footer>
+
+    <script src="script.js"></script>
+</body>
+</html>

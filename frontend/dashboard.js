@@ -1,0 +1,141 @@
+const API_URL = "http://localhost:5000";
+
+const token = sessionStorage.getItem("adminToken");
+
+// Login లేకపోతే login page కి పంపించు
+if (!token) {
+    window.location.href = "login.html";
+}
+
+async function loadFiles() {
+    const fileList = document.getElementById("fileList");
+
+    fileList.innerHTML = "Loading documents...";
+
+    try {
+        const response = await fetch(`${API_URL}/api/files`, {
+            headers: {
+                "Authorization": `Bearer ${token}`
+            }
+        });
+
+        if (response.status === 401 || response.status === 403) {
+            sessionStorage.removeItem("adminToken");
+            window.location.href = "login.html";
+            return;
+        }
+
+        const result = await response.json();
+        const files = result.files || [];
+
+        if (files.length === 0) {
+            fileList.innerHTML = "<p>No documents received yet.</p>";
+            return;
+        }
+
+        fileList.innerHTML = "";
+
+        files.forEach(file => {
+            const item = document.createElement("div");
+            item.style.padding = "15px";
+            item.style.margin = "10px 0";
+            item.style.border = "1px solid #ccc";
+            item.style.borderRadius = "8px";
+
+            const name = document.createElement("p");
+            name.textContent = file.name;
+
+            const download = document.createElement("button");
+            download.textContent = "Download";
+            download.className = "btn";
+
+            download.onclick = () => downloadFile(file);
+
+            const deleteButton = document.createElement("button");
+            deleteButton.textContent = "Delete";
+            deleteButton.className = "btn";
+            deleteButton.style.marginLeft = "10px";
+
+            deleteButton.onclick = () => deleteFile(file.id);
+
+            item.appendChild(name);
+            item.appendChild(download);
+            item.appendChild(deleteButton);
+
+            fileList.appendChild(item);
+        });
+
+    } catch (error) {
+        fileList.textContent = "Error: " + error.message;
+    }
+}
+
+// Download with login token
+async function downloadFile(file) {
+    try {
+        const response = await fetch(
+            `${API_URL}${file.downloadUrl}`,
+            {
+                headers: {
+                    "Authorization": `Bearer ${token}`
+                }
+            }
+        );
+
+        if (!response.ok) {
+            throw new Error("Download failed");
+        }
+
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = file.name;
+        link.click();
+
+        URL.revokeObjectURL(url);
+
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
+// Delete with login token
+async function deleteFile(id) {
+    if (!confirm("Are you sure you want to delete this document?")) {
+        return;
+    }
+
+    try {
+        const response = await fetch(
+            `${API_URL}/api/files/${encodeURIComponent(id)}`,
+            {
+                method: "DELETE",
+                headers: {
+                    "Authorization": `Bearer ${token}`
+                }
+            }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.message || "Delete failed");
+        }
+
+        alert("Document deleted successfully!");
+        loadFiles();
+
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
+// Logout
+function logout() {
+    sessionStorage.removeItem("adminToken");
+    window.location.href = "login.html";
+}
+
+loadFiles();
