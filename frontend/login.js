@@ -10,7 +10,7 @@ loginForm.addEventListener("submit", async function(event) {
     loginStatus.textContent = "Logging in...";
 
     try {
-        const response = await fetch("http://localhost:5000/api/login", {
+        const response = await fetch("https://smart-xerox-shop.onrender.com/api/login", {
             method: "POST",
             headers: {
                 "Content-Type": "application/json"

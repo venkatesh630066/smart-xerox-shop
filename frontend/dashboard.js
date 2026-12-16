@@ -1,4 +1,4 @@
-const API_URL = "http://localhost:5000";
+const API_URL = "https://smart-xerox-shop.onrender.com";
 
 const token = sessionStorage.getItem("adminToken");
 

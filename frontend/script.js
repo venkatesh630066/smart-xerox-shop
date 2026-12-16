@@ -44,7 +44,7 @@ uploadForm.addEventListener("submit", async function (event) {
     uploadStatus.textContent = "Uploading documents...";
 
     try {
-        const response = await fetch("http://localhost:5000/api/upload", {
+        const response = await fetch("https://smart-xerox-shop.onrender.com/api/upload", {
             method: "POST",
             body: formData
         });
