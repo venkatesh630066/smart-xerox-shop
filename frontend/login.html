@@ -3,47 +3,69 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Shopkeeper Login - Smart Xerox</title>
+    <meta name="theme-color" content="#102a43">
+    <title>Admin Login | Smart Xerox Shop</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
+
     <header>
         <h1>SMART XEROX SHOP</h1>
-        <p>Shopkeeper Admin Login</p>
+        <p>Shopkeeper Administration Portal</p>
     </header>
 
     <main>
-        <section>
-            <h2>Admin Login</h2>
+        <section style="max-width:480px; margin:45px auto;">
+
+            <div style="text-align:center; margin-bottom:25px;">
+                <div style="font-size:48px;">🔐</div>
+                <h2>Welcome Back</h2>
+                <p>Login to manage your customer documents.</p>
+            </div>
 
             <form id="loginForm">
-                <label>Username</label>
+
+                <label for="username">Username</label>
                 <input
                     type="text"
                     id="username"
-                    placeholder="Enter username"
+                    placeholder="Enter your username"
+                    autocomplete="username"
                     required
                 >
 
-                <br><br>
-
-                <label>Password</label>
+                <label for="password">Password</label>
                 <input
                     type="password"
                     id="password"
-                    placeholder="Enter password"
+                    placeholder="Enter your password"
+                    autocomplete="current-password"
                     required
                 >
 
-                <br><br>
+                <button type="submit" class="btn" style="width:100%;">
+                    Login to Dashboard
+                </button>
 
-                <button type="submit" class="btn">Login</button>
             </form>
 
-            <p id="loginStatus"></p>
+            <p id="loginStatus" role="status" aria-live="polite"></p>
+
+            <div style="text-align:center; margin-top:20px;">
+                <p style="font-size:13px;">
+                    🔒 Authorized Shopkeeper Access Only
+                </p>
+            </div>
+
         </section>
     </main>
 
+    <footer>
+        <p>© 2026 Smart Xerox Shop</p>
+        <p>Admin Portal</p>
+    </footer>
+
     <script src="login.js"></script>
+
 </body>
 </html>
