@@ -2,14 +2,12 @@ const API_URL = "https://smart-xerox-shop.onrender.com";
 
 const token = sessionStorage.getItem("adminToken");
 
-// Login లేకపోతే login page కి పంపించు
 if (!token) {
     window.location.href = "login.html";
 }
 
 async function loadFiles() {
     const fileList = document.getElementById("fileList");
-
     fileList.innerHTML = "Loading documents...";
 
     try {
@@ -45,32 +43,64 @@ async function loadFiles() {
             const name = document.createElement("p");
             name.textContent = file.name;
 
+            const uploaded = document.createElement("p");
+            uploaded.textContent =
+                "Uploaded: " + new Date(file.uploadedAt).toLocaleString();
+
+            const timer = document.createElement("p");
+            timer.dataset.expires = file.expiresAt;
+            timer.className = "countdown";
+
             const download = document.createElement("button");
             download.textContent = "Download";
             download.className = "btn";
-
             download.onclick = () => downloadFile(file);
 
             const deleteButton = document.createElement("button");
             deleteButton.textContent = "Delete";
             deleteButton.className = "btn";
             deleteButton.style.marginLeft = "10px";
-
             deleteButton.onclick = () => deleteFile(file.id);
 
             item.appendChild(name);
+            item.appendChild(uploaded);
+            item.appendChild(timer);
             item.appendChild(download);
             item.appendChild(deleteButton);
 
             fileList.appendChild(item);
         });
 
+        updateCountdowns();
+
     } catch (error) {
         fileList.textContent = "Error: " + error.message;
     }
 }
 
-// Download with login token
+// Update remaining time every second
+function updateCountdowns() {
+    document.querySelectorAll(".countdown").forEach(timer => {
+        const expiry = new Date(timer.dataset.expires).getTime();
+        const remaining = expiry - Date.now();
+
+        if (remaining <= 0) {
+            timer.textContent = "Expired - Waiting for automatic deletion";
+            return;
+        }
+
+        const hours = Math.floor(remaining / (1000 * 60 * 60));
+        const minutes = Math.floor((remaining / (1000 * 60)) % 60);
+        const seconds = Math.floor((remaining / 1000) % 60);
+
+        timer.textContent =
+            `Time remaining: ${hours}h ${minutes}m ${seconds}s`;
+    });
+}
+
+setInterval(updateCountdowns, 1000);
+
+// Download
 async function downloadFile(file) {
     try {
         const response = await fetch(
@@ -101,7 +131,7 @@ async function downloadFile(file) {
     }
 }
 
-// Delete with login token
+// Delete
 async function deleteFile(id) {
     if (!confirm("Are you sure you want to delete this document?")) {
         return;

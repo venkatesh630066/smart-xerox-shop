@@ -24,6 +24,30 @@ app.use(express.json());
 
 const uploadDir = path.join(__dirname, "uploads");
 fs.mkdirSync(uploadDir, { recursive: true });
+// Automatically delete files older than 24 hours
+function deleteExpiredFiles() {
+    const now = Date.now();
+    const oneDay = 24 * 60 * 60 * 1000;
+
+    const files = fs.readdirSync(uploadDir);
+
+    for (const name of files) {
+        const filePath = path.join(uploadDir, name);
+
+        if (!fs.statSync(filePath).isFile()) continue;
+
+        const uploadedTime = fs.statSync(filePath).mtimeMs;
+
+        if (now - uploadedTime >= oneDay) {
+            fs.unlinkSync(filePath);
+            console.log("Auto deleted:", name);
+        }
+    }
+}
+
+// Check every minute
+deleteExpiredFiles();
+setInterval(deleteExpiredFiles, 60 * 1000);
 
 // Multer storage
 const storage = multer.diskStorage({
@@ -174,11 +198,19 @@ app.get("/api/files", verifyAdmin, (req, res) => {
         .filter(name =>
             fs.statSync(path.join(uploadDir, name)).isFile()
         )
-        .map(name => ({
-            id: name,
-            name: name,
-            downloadUrl: `/api/download/${encodeURIComponent(name)}`
-        }));
+        .map(name => {
+    const filePath = path.join(uploadDir, name);
+    const uploadedAt = fs.statSync(filePath).mtimeMs;
+    const expiresAt = uploadedAt + (24 * 60 * 60 * 1000);
+
+    return {
+        id: name,
+        name: name,
+        uploadedAt: new Date(uploadedAt).toISOString(),
+        expiresAt: new Date(expiresAt).toISOString(),
+        downloadUrl: `/api/download/${encodeURIComponent(name)}`
+    };
+});
 
     res.json({ success: true, files });
 });
