@@ -63,20 +63,47 @@ const storage = multer.diskStorage({
 const upload = multer({
     storage,
     limits: {
-        fileSize: 15 * 1024 * 1024,
+        fileSize: 50 * 1024 * 1024,
         files: 10
     },
     fileFilter: (req, file, cb) => {
         const allowed = [
+            // PDF
             "application/pdf",
+
+            // Word
+            "application/msword",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+
+            // Excel
+            "application/vnd.ms-excel",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "text/csv",
+            "application/csv",
+
+            // PowerPoint
+            "application/vnd.ms-powerpoint",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+
+            // Text
+            "text/plain",
+            "application/rtf",
+
+            // Photos
             "image/jpeg",
-            "image/png"
+            "image/png",
+            "image/webp",
+            "image/gif",
+            "image/bmp",
+            "image/tiff",
+            "image/heic",
+            "image/heif"
         ];
 
         if (allowed.includes(file.mimetype)) {
             cb(null, true);
         } else {
-            cb(new Error("Only PDF, JPG and PNG files allowed"));
+            cb(new Error("This file format is not supported"));
         }
     }
 });

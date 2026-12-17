@@ -29,7 +29,7 @@ uploadForm.addEventListener("submit", async function (event) {
             return;
         }
 
-        if (file.size > 15 * 1024 * 1024) {
+        if (file.size > 50 * 1024 * 1024) {
             uploadStatus.textContent = file.name + " is larger than 15 MB.";
             return;
         }
