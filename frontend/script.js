@@ -17,15 +17,42 @@ uploadForm.addEventListener("submit", async function (event) {
         return;
     }
 
-    const allowedTypes = [
-        "application/pdf",
-        "image/jpeg",
-        "image/png"
-    ];
+   const allowedTypes = [
+    // PDF
+    "application/pdf",
+
+    // Word
+    "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+
+    // Excel
+    "application/vnd.ms-excel",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "text/csv",
+    "application/csv",
+
+    // PowerPoint
+    "application/vnd.ms-powerpoint",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+
+    // Text
+    "text/plain",
+    "application/rtf",
+
+    // Photos
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+    "image/bmp",
+    "image/tiff",
+    "image/heic",
+    "image/heif"
+];
 
     for (const file of files) {
         if (!allowedTypes.includes(file.type)) {
-            uploadStatus.textContent = "Only PDF, JPG and PNG files are allowed.";
+            uploadStatus.textContent = "please select a supported document or photo format.";
             return;
         }
 
