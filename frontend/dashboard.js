@@ -56,6 +56,12 @@ async function loadFiles() {
             download.className = "btn";
             download.onclick = () => downloadFile(file);
 
+            const printButton = document.createElement("button");
+            printButton.textContent = "Print";
+            printButton.className = "btn";
+            printButton.style.marginLeft = "10px";
+            printButton.onclick = () => printFile(file);
+
             const deleteButton = document.createElement("button");
             deleteButton.textContent = "Delete";
             deleteButton.className = "btn";
@@ -66,6 +72,7 @@ async function loadFiles() {
             item.appendChild(uploaded);
             item.appendChild(timer);
             item.appendChild(download);
+            item.appendChild(printButton);
             item.appendChild(deleteButton);
 
             fileList.appendChild(item);
@@ -169,3 +176,81 @@ function logout() {
 }
 
 loadFiles();
+async function printFile(file) {
+    const extension = file.name.split(".").pop().toLowerCase();
+
+    const printable = [
+        "pdf", "jpg", "jpeg", "png"
+    ];
+
+    if (!printable.includes(extension)) {
+        alert("This file needs PDF conversion before printing.");
+        return;
+    }
+
+    const printWindow = window.open("", "_blank");
+
+    if (!printWindow) {
+        alert("Please allow pop-ups to print.");
+        return;
+    }
+
+    try {
+        const response = await fetch(
+            `${API_URL}/api/download/${encodeURIComponent(file.id)}`,
+            {
+                headers: {
+                    "Authorization": `Bearer ${token}`
+                }
+            }
+        );
+
+        if (!response.ok) {
+            throw new Error("Unable to load file");
+        }
+
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+
+        if (extension === "pdf") {
+            printWindow.document.write(`
+                <html>
+                <body style="margin:0">
+                    <iframe id="printFrame"
+                        src="${url}"
+                        style="width:100%;height:100vh;border:0">
+                    </iframe>
+                </body>
+                </html>
+            `);
+
+            printWindow.document.close();
+
+            printWindow.onload = () => {
+                setTimeout(() => {
+                    printWindow.print();
+                }, 1000);
+            };
+        } else {
+            printWindow.document.write(`
+                <html>
+                <body style="margin:0;text-align:center">
+                    <img id="printImage" src="${url}"
+                        style="max-width:100%;max-height:100vh">
+                    <script>
+                        window.onload = function() {
+                            window.print();
+                        };
+                    <\/script>
+                </body>
+                </html>
+            `);
+
+            printWindow.document.close();
+        }
+
+    } catch (error) {
+        printWindow.close();
+        alert("Print error: " + error.message);
+    }
+}
