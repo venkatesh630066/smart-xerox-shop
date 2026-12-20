@@ -2,104 +2,67 @@ const express = require("express");
 const cors = require("cors");
 const multer = require("multer");
 const path = require("path");
-const fs = require("fs");
 const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 require("dotenv").config();
 
+const { createClient } = require("@supabase/supabase-js");
+
+const supabase = createClient(
+    process.env.SUPABASE_URL,
+    process.env.SUPABASE_SECRET_KEY
+);
+
+const BUCKET = "customer-files";
 const app = express();
 const PORT = process.env.PORT || 5000;
+const ONE_DAY = 24 * 60 * 60 * 1000;
 
 if (
     !process.env.ADMIN_USERNAME ||
     !process.env.ADMIN_PASSWORD_HASH ||
-    !process.env.JWT_SECRET
+    !process.env.JWT_SECRET ||
+    !process.env.SUPABASE_URL ||
+    !process.env.SUPABASE_SECRET_KEY
 ) {
-    throw new Error("Admin security settings missing in .env");
+    throw new Error("Required environment settings missing in .env");
 }
 
 app.use(cors());
 app.use(express.json());
 
-const uploadDir = path.join(__dirname, "uploads");
-fs.mkdirSync(uploadDir, { recursive: true });
-// Automatically delete files older than 24 hours
-function deleteExpiredFiles() {
-    const now = Date.now();
-    const oneDay = 24 * 60 * 60 * 1000;
+// Allowed file formats
+const allowed = [
+    "application/pdf",
+    "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.ms-excel",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "text/csv",
+    "application/csv",
+    "application/vnd.ms-powerpoint",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "text/plain",
+    "application/rtf",
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+    "image/bmp",
+    "image/tiff",
+    "image/heic",
+    "image/heif"
+];
 
-    const files = fs.readdirSync(uploadDir);
-
-    for (const name of files) {
-        const filePath = path.join(uploadDir, name);
-
-        if (!fs.statSync(filePath).isFile()) continue;
-
-        const uploadedTime = fs.statSync(filePath).mtimeMs;
-
-        if (now - uploadedTime >= oneDay) {
-            fs.unlinkSync(filePath);
-            console.log("Auto deleted:", name);
-        }
-    }
-}
-
-// Check every minute
-deleteExpiredFiles();
-setInterval(deleteExpiredFiles, 60 * 1000);
-
-// Multer storage
-const storage = multer.diskStorage({
-    destination: (req, file, cb) => {
-        cb(null, uploadDir);
-    },
-    filename: (req, file, cb) => {
-        const ext = path.extname(file.originalname).toLowerCase();
-        cb(null, crypto.randomUUID() + ext);
-    }
-});
-
+// Store uploads temporarily in memory
 const upload = multer({
-    storage,
+    storage: multer.memoryStorage(),
     limits: {
         fileSize: 50 * 1024 * 1024,
         files: 10
     },
     fileFilter: (req, file, cb) => {
-        const allowed = [
-            // PDF
-            "application/pdf",
-
-            // Word
-            "application/msword",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-
-            // Excel
-            "application/vnd.ms-excel",
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            "text/csv",
-            "application/csv",
-
-            // PowerPoint
-            "application/vnd.ms-powerpoint",
-            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-
-            // Text
-            "text/plain",
-            "application/rtf",
-
-            // Photos
-            "image/jpeg",
-            "image/png",
-            "image/webp",
-            "image/gif",
-            "image/bmp",
-            "image/tiff",
-            "image/heic",
-            "image/heif"
-        ];
-
         if (allowed.includes(file.mimetype)) {
             cb(null, true);
         } else {
@@ -134,6 +97,44 @@ function verifyAdmin(req, res, next) {
             success: false,
             message: "Invalid or expired login. Please login again."
         });
+    }
+}
+
+// Delete expired cloud files
+async function deleteExpiredFiles() {
+    try {
+        const now = new Date().toISOString();
+
+        const { data: expired, error } = await supabase
+            .from("customer_files")
+            .select("id, file_path")
+            .lte("expires_at", now);
+
+        if (error) throw error;
+        if (!expired || expired.length === 0) return;
+
+        const paths = expired.map(file => file.file_path);
+
+        const { error: storageError } = await supabase
+            .storage
+            .from(BUCKET)
+            .remove(paths);
+
+        if (storageError) throw storageError;
+
+        const ids = expired.map(file => file.id);
+
+        const { error: dbError } = await supabase
+            .from("customer_files")
+            .delete()
+            .in("id", ids);
+
+        if (dbError) throw dbError;
+
+        console.log("Expired cloud files deleted:", ids.length);
+
+    } catch (error) {
+        console.error("Cloud cleanup error:", error.message);
     }
 }
 
@@ -200,88 +201,194 @@ app.post("/api/login", async (req, res) => {
     }
 });
 
-// Customer upload - no login required
-app.post("/api/upload", upload.array("documents", 10), (req, res) => {
-    if (!req.files || req.files.length === 0) {
-        return res.status(400).json({
+// Customer upload to Supabase
+app.post("/api/upload", upload.array("documents", 10), async (req, res) => {
+    const uploadedPaths = [];
+
+    try {
+        if (!req.files || req.files.length === 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Please select files"
+            });
+        }
+
+        await deleteExpiredFiles();
+
+        const savedFiles = [];
+
+        for (const file of req.files) {
+            const ext = path.extname(file.originalname).toLowerCase();
+            const filePath = crypto.randomUUID() + ext;
+
+            const { error: storageError } = await supabase
+                .storage
+                .from(BUCKET)
+                .upload(filePath, file.buffer, {
+                    contentType: file.mimetype,
+                    upsert: false
+                });
+
+            if (storageError) throw storageError;
+
+            uploadedPaths.push(filePath);
+
+            const uploadedAt = new Date();
+            const expiresAt = new Date(
+                uploadedAt.getTime() + ONE_DAY
+            );
+
+            const { data, error: dbError } = await supabase
+                .from("customer_files")
+                .insert({
+                    file_name: file.originalname,
+                    file_path: filePath,
+                    uploaded_at: uploadedAt.toISOString(),
+                    expires_at: expiresAt.toISOString()
+                })
+                .select()
+                .single();
+
+            if (dbError) throw dbError;
+
+            savedFiles.push({
+                id: data.id,
+                name: data.file_name
+            });
+        }
+
+        res.json({
+            success: true,
+            message: "Documents uploaded successfully!",
+            files: savedFiles
+        });
+
+    } catch (error) {
+        if (uploadedPaths.length > 0) {
+            await supabase.storage
+                .from(BUCKET)
+                .remove(uploadedPaths);
+        }
+
+        console.error("Upload error:", error.message);
+
+        res.status(500).json({
             success: false,
-            message: "Please select files"
+            message: "Upload failed: " + error.message
         });
     }
-
-    res.json({
-        success: true,
-        message: "Documents uploaded successfully!",
-        files: req.files.map(file => ({
-            name: file.originalname,
-            id: file.filename
-        }))
-    });
 });
 
-// Admin: View uploaded files
-app.get("/api/files", verifyAdmin, (req, res) => {
-    const files = fs.readdirSync(uploadDir)
-        .filter(name =>
-            fs.statSync(path.join(uploadDir, name)).isFile()
-        )
-        .map(name => {
-    const filePath = path.join(uploadDir, name);
-    const uploadedAt = fs.statSync(filePath).mtimeMs;
-    const expiresAt = uploadedAt + (24 * 60 * 60 * 1000);
+// Admin: View uploaded cloud files
+app.get("/api/files", verifyAdmin, async (req, res) => {
+    try {
+        await deleteExpiredFiles();
 
-    return {
-        id: name,
-        name: name,
-        uploadedAt: new Date(uploadedAt).toISOString(),
-        expiresAt: new Date(expiresAt).toISOString(),
-        downloadUrl: `/api/download/${encodeURIComponent(name)}`
-    };
-});
+        const { data, error } = await supabase
+            .from("customer_files")
+            .select("*")
+            .order("uploaded_at", { ascending: false });
 
-    res.json({ success: true, files });
-});
+        if (error) throw error;
 
-// Admin: Download file
-app.get("/api/download/:id", verifyAdmin, (req, res) => {
-    const id = req.params.id;
+        const files = data.map(file => ({
+            id: file.id,
+            name: file.file_name,
+            uploadedAt: file.uploaded_at,
+            expiresAt: file.expires_at,
+            downloadUrl: `/api/download/${encodeURIComponent(file.id)}`
+        }));
 
-    if (path.basename(id) !== id) {
-        return res.sendStatus(400);
-    }
+        res.json({ success: true, files });
 
-    const filePath = path.join(uploadDir, id);
-
-    if (!fs.existsSync(filePath)) {
-        return res.status(404).send("File not found");
-    }
-
-    res.download(filePath);
-});
-
-// Admin: Delete file
-app.delete("/api/files/:id", verifyAdmin, (req, res) => {
-    const id = req.params.id;
-
-    if (path.basename(id) !== id) {
-        return res.sendStatus(400);
-    }
-
-    const filePath = path.join(uploadDir, id);
-
-    if (!fs.existsSync(filePath)) {
-        return res.status(404).json({
+    } catch (error) {
+        res.status(500).json({
             success: false,
-            message: "File not found"
+            message: "Could not load files"
         });
     }
+});
 
-    fs.unlinkSync(filePath);
+// Admin: Download cloud file
+app.get("/api/download/:id", verifyAdmin, async (req, res) => {
+    try {
+        const { data: file, error: dbError } = await supabase
+            .from("customer_files")
+            .select("*")
+            .eq("id", req.params.id)
+            .single();
 
-    res.json({
-        success: true,
-        message: "File deleted successfully"
-    });
+        if (dbError || !file) {
+            return res.status(404).send("File not found");
+        }
+
+        const { data, error } = await supabase
+            .storage
+            .from(BUCKET)
+            .download(file.file_path);
+
+        if (error) throw error;
+
+        const buffer = Buffer.from(await data.arrayBuffer());
+
+        res.setHeader(
+            "Content-Type",
+            data.type || "application/octet-stream"
+        );
+
+        res.setHeader(
+            "Content-Disposition",
+            `attachment; filename*=UTF-8''${encodeURIComponent(file.file_name)}`
+        );
+
+        res.send(buffer);
+
+    } catch (error) {
+        res.status(500).send("Download failed");
+    }
+});
+
+// Admin: Delete cloud file
+app.delete("/api/files/:id", verifyAdmin, async (req, res) => {
+    try {
+        const { data: file, error: dbError } = await supabase
+            .from("customer_files")
+            .select("*")
+            .eq("id", req.params.id)
+            .single();
+
+        if (dbError || !file) {
+            return res.status(404).json({
+                success: false,
+                message: "File not found"
+            });
+        }
+
+        const { error: storageError } = await supabase
+            .storage
+            .from(BUCKET)
+            .remove([file.file_path]);
+
+        if (storageError) throw storageError;
+
+        const { error } = await supabase
+            .from("customer_files")
+            .delete()
+            .eq("id", file.id);
+
+        if (error) throw error;
+
+        res.json({
+            success: true,
+            message: "File deleted successfully"
+        });
+
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: "Delete failed"
+        });
+    }
 });
 
 // Error handling
@@ -292,6 +399,21 @@ app.use((err, req, res, next) => {
     });
 });
 
-app.listen(PORT, () => {
+// Start server
+app.listen(PORT, async () => {
     console.log(`Server running at http://localhost:${PORT}`);
+
+    const { data, error } = await supabase.storage.listBuckets();
+
+    if (error) {
+        console.error("Supabase connection failed:", error.message);
+    } else {
+        console.log("Supabase connected successfully!");
+        console.log("Buckets:", data.map(bucket => bucket.name));
+    }
+
+    await deleteExpiredFiles();
+
+    // Periodic cleanup while server is running
+    setInterval(deleteExpiredFiles, 5 * 60 * 1000);
 });
