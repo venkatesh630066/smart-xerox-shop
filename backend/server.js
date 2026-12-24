@@ -17,7 +17,7 @@ const supabase = createClient(
 const BUCKET = "customer-files";
 const app = express();
 const PORT = process.env.PORT || 5000;
-const ONE_DAY = 24 * 60 * 60 * 1000;
+
 
 if (
     !process.env.ADMIN_USERNAME ||
@@ -204,6 +204,7 @@ app.post("/api/login", async (req, res) => {
 // Customer upload to Supabase
 app.post("/api/upload", upload.array("documents", 10), async (req, res) => {
     const uploadedPaths = [];
+    const savedIds = [];
 
     try {
         if (!req.files || req.files.length === 0) {
@@ -213,9 +214,32 @@ app.post("/api/upload", upload.array("documents", 10), async (req, res) => {
             });
         }
 
+        // Get customer Registration ID
+        const customerRegId = (req.body.customerRegId || "").trim();
+
+        if (!customerRegId) {
+            return res.status(400).json({
+                success: false,
+                message: "Please enter your Registration ID"
+            });
+        }
+
+        if (customerRegId.length > 50) {
+            return res.status(400).json({
+                success: false,
+                message: "Registration ID is too long"
+            });
+        }
+
         await deleteExpiredFiles();
 
         const savedFiles = [];
+
+        // Same batch ID for all files in this upload
+        const batchId = crypto.randomUUID();
+
+        // 2 hours storage duration
+        const TWO_HOURS = 2 * 60 * 60 * 1000;
 
         for (const file of req.files) {
             const ext = path.extname(file.originalname).toLowerCase();
@@ -235,7 +259,7 @@ app.post("/api/upload", upload.array("documents", 10), async (req, res) => {
 
             const uploadedAt = new Date();
             const expiresAt = new Date(
-                uploadedAt.getTime() + ONE_DAY
+                uploadedAt.getTime() + TWO_HOURS
             );
 
             const { data, error: dbError } = await supabase
@@ -244,12 +268,16 @@ app.post("/api/upload", upload.array("documents", 10), async (req, res) => {
                     file_name: file.originalname,
                     file_path: filePath,
                     uploaded_at: uploadedAt.toISOString(),
-                    expires_at: expiresAt.toISOString()
+                    expires_at: expiresAt.toISOString(),
+                    batch_id: batchId,
+                    customer_reg_id: customerRegId
                 })
                 .select()
                 .single();
 
             if (dbError) throw dbError;
+
+            savedIds.push(data.id);
 
             savedFiles.push({
                 id: data.id,
@@ -260,14 +288,25 @@ app.post("/api/upload", upload.array("documents", 10), async (req, res) => {
         res.json({
             success: true,
             message: "Documents uploaded successfully!",
+            batchId: batchId,
+            customerRegId: customerRegId,
             files: savedFiles
         });
 
     } catch (error) {
+        // Remove uploaded files if upload process fails
         if (uploadedPaths.length > 0) {
             await supabase.storage
                 .from(BUCKET)
                 .remove(uploadedPaths);
+        }
+
+        // Remove any metadata rows already inserted
+        if (savedIds.length > 0) {
+            await supabase
+                .from("customer_files")
+                .delete()
+                .in("id", savedIds);
         }
 
         console.error("Upload error:", error.message);
@@ -296,12 +335,19 @@ app.get("/api/files", verifyAdmin, async (req, res) => {
             name: file.file_name,
             uploadedAt: file.uploaded_at,
             expiresAt: file.expires_at,
+            batchId: file.batch_id,
+            customerRegId: file.customer_reg_id,
             downloadUrl: `/api/download/${encodeURIComponent(file.id)}`
         }));
 
-        res.json({ success: true, files });
+        res.json({
+            success: true,
+            files: files
+        });
 
     } catch (error) {
+        console.error("Load files error:", error.message);
+
         res.status(500).json({
             success: false,
             message: "Could not load files"
@@ -319,17 +365,21 @@ app.get("/api/download/:id", verifyAdmin, async (req, res) => {
             .single();
 
         if (dbError || !file) {
-            return res.status(404).send("File not found");
+            return res.status(404).json({
+                success: false,
+                message: "File not found"
+            });
         }
 
-        const { data, error } = await supabase
-            .storage
+        const { data, error } = await supabase.storage
             .from(BUCKET)
             .download(file.file_path);
 
         if (error) throw error;
 
         const buffer = Buffer.from(await data.arrayBuffer());
+
+        const safeName = file.file_name.replace(/["\r\n\\]/g, "_");
 
         res.setHeader(
             "Content-Type",
@@ -338,13 +388,18 @@ app.get("/api/download/:id", verifyAdmin, async (req, res) => {
 
         res.setHeader(
             "Content-Disposition",
-            `attachment; filename*=UTF-8''${encodeURIComponent(file.file_name)}`
+            `attachment; filename="${safeName}"`
         );
 
         res.send(buffer);
 
     } catch (error) {
-        res.status(500).send("Download failed");
+        console.error("Download error:", error.message);
+
+        res.status(500).json({
+            success: false,
+            message: "Could not download file"
+        });
     }
 });
 

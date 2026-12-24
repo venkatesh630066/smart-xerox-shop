@@ -25,6 +25,20 @@
 
             <form id="uploadForm">
 
+                <label for="customerRegId" style="font-size:16px;">
+                    Enter Your Registration ID
+                </label>
+
+                <input
+                    type="text"
+                    id="customerRegId"
+                    name="customerRegId"
+                    placeholder="Example: 24A31A0501"
+                    maxlength="50"
+                    required
+                    style="width:100%; padding:14px; margin:10px 0 20px; box-sizing:border-box;"
+                >
+
                 <label for="documentInput" style="font-size:16px;">
                     Select Your Documents
                 </label>
@@ -44,6 +58,7 @@
                     <p style="margin:5px 0;">PDF, DOC, DOCX, XLS, XLSX, CSV, PPT, PPTX, TXT, RTF, JPG, JPEG, PNG, WEBP, GIF, BMP, TIFF, HEIC</p>
                     <p style="margin:5px 0;">Maximum 50 MB per file</p>
                     <p style="margin:5px 0;">Up to 10 files</p>
+                    <p style="margin:5px 0;">Files automatically expire after 2 hours</p>
                 </div>
 
                 <button type="submit" class="btn" style="width:100%;">

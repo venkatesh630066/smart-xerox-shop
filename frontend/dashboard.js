@@ -6,9 +6,11 @@ if (!token) {
     window.location.href = "login.html";
 }
 
+let allFiles = [];
+
 async function loadFiles() {
     const fileList = document.getElementById("fileList");
-    fileList.innerHTML = "Loading documents...";
+    fileList.textContent = "Loading documents...";
 
     try {
         const response = await fetch(`${API_URL}/api/files`, {
@@ -24,32 +26,92 @@ async function loadFiles() {
         }
 
         const result = await response.json();
-        const files = result.files || [];
 
-        if (files.length === 0) {
-            fileList.innerHTML = "<p>No documents received yet.</p>";
-            return;
+        if (!response.ok) {
+            throw new Error(result.message || "Could not load files");
         }
 
-        fileList.innerHTML = "";
+        allFiles = result.files || [];
+        displayFiles();
+
+    } catch (error) {
+        fileList.textContent = "Error: " + error.message;
+    }
+}
+
+// Group files uploaded together
+function displayFiles() {
+    const fileList = document.getElementById("fileList");
+    const searchInput = document.getElementById("customerSearch");
+
+    const searchValue = searchInput.value.trim().toLowerCase();
+
+    fileList.innerHTML = "";
+
+    const filteredFiles = allFiles.filter(file =>
+        (file.customerRegId || "").toLowerCase().includes(searchValue)
+    );
+
+    if (filteredFiles.length === 0) {
+        fileList.textContent = searchValue
+            ? "No files found for this Registration ID."
+            : "No documents received yet.";
+        return;
+    }
+
+    const groups = {};
+
+    filteredFiles.forEach(file => {
+        const groupKey = file.batchId || file.id;
+
+        if (!groups[groupKey]) {
+            groups[groupKey] = [];
+        }
+
+        groups[groupKey].push(file);
+    });
+
+    Object.values(groups).forEach(files => {
+        const group = document.createElement("div");
+
+        group.style.padding = "18px";
+        group.style.margin = "15px 0";
+        group.style.border = "1px solid #ccc";
+        group.style.borderRadius = "12px";
+        group.style.background = "#fff";
+
+        const heading = document.createElement("h3");
+        heading.textContent =
+            "Registration ID: " +
+            (files[0].customerRegId || "Not available");
+
+        group.appendChild(heading);
+
+        const count = document.createElement("p");
+        count.textContent = files.length + " file(s) in this upload";
+        group.appendChild(count);
+
+        const uploaded = document.createElement("p");
+        uploaded.textContent =
+            "Uploaded: " +
+            new Date(files[0].uploadedAt).toLocaleString();
+
+        group.appendChild(uploaded);
 
         files.forEach(file => {
             const item = document.createElement("div");
-            item.style.padding = "15px";
+
+            item.style.padding = "12px";
             item.style.margin = "10px 0";
-            item.style.border = "1px solid #ccc";
+            item.style.border = "1px solid #e0e0e0";
             item.style.borderRadius = "8px";
 
             const name = document.createElement("p");
-            name.textContent = file.name;
-
-            const uploaded = document.createElement("p");
-            uploaded.textContent =
-                "Uploaded: " + new Date(file.uploadedAt).toLocaleString();
+            name.textContent = "📄 " + file.name;
 
             const timer = document.createElement("p");
-            timer.dataset.expires = file.expiresAt;
             timer.className = "countdown";
+            timer.dataset.expires = file.expiresAt;
 
             const download = document.createElement("button");
             download.textContent = "Download";
@@ -59,46 +121,59 @@ async function loadFiles() {
             const printButton = document.createElement("button");
             printButton.textContent = "Print";
             printButton.className = "btn";
-            printButton.style.marginLeft = "10px";
+            printButton.style.marginLeft = "8px";
             printButton.onclick = () => printFile(file);
 
             const deleteButton = document.createElement("button");
             deleteButton.textContent = "Delete";
             deleteButton.className = "btn";
-            deleteButton.style.marginLeft = "10px";
+            deleteButton.style.marginLeft = "8px";
             deleteButton.onclick = () => deleteFile(file.id);
 
             item.appendChild(name);
-            item.appendChild(uploaded);
             item.appendChild(timer);
             item.appendChild(download);
             item.appendChild(printButton);
             item.appendChild(deleteButton);
 
-            fileList.appendChild(item);
+            group.appendChild(item);
         });
 
-        updateCountdowns();
+        fileList.appendChild(group);
+    });
 
-    } catch (error) {
-        fileList.textContent = "Error: " + error.message;
-    }
+    updateCountdowns();
 }
 
-// Update remaining time every second
+// Search by Registration ID
+document.getElementById("customerSearch").addEventListener(
+    "input",
+    displayFiles
+);
+
+// Remaining time
 function updateCountdowns() {
     document.querySelectorAll(".countdown").forEach(timer => {
         const expiry = new Date(timer.dataset.expires).getTime();
         const remaining = expiry - Date.now();
 
         if (remaining <= 0) {
-            timer.textContent = "Expired - Waiting for automatic deletion";
+            timer.textContent =
+                "Expired - Waiting for automatic deletion";
             return;
         }
 
-        const hours = Math.floor(remaining / (1000 * 60 * 60));
-        const minutes = Math.floor((remaining / (1000 * 60)) % 60);
-        const seconds = Math.floor((remaining / 1000) % 60);
+        const hours = Math.floor(
+            remaining / (1000 * 60 * 60)
+        );
+
+        const minutes = Math.floor(
+            (remaining / (1000 * 60)) % 60
+        );
+
+        const seconds = Math.floor(
+            (remaining / 1000) % 60
+        );
 
         timer.textContent =
             `Time remaining: ${hours}h ${minutes}m ${seconds}s`;
@@ -107,7 +182,7 @@ function updateCountdowns() {
 
 setInterval(updateCountdowns, 1000);
 
-// Download
+// Download file
 async function downloadFile(file) {
     try {
         const response = await fetch(
@@ -131,14 +206,14 @@ async function downloadFile(file) {
         link.download = file.name;
         link.click();
 
-        URL.revokeObjectURL(url);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
 
     } catch (error) {
         alert(error.message);
     }
 }
 
-// Delete
+// Delete file
 async function deleteFile(id) {
     if (!confirm("Are you sure you want to delete this document?")) {
         return;
@@ -169,19 +244,11 @@ async function deleteFile(id) {
     }
 }
 
-// Logout
-function logout() {
-    sessionStorage.removeItem("adminToken");
-    window.location.href = "login.html";
-}
-
-loadFiles();
+// Print file
 async function printFile(file) {
     const extension = file.name.split(".").pop().toLowerCase();
 
-    const printable = [
-        "pdf", "jpg", "jpeg", "png"
-    ];
+    const printable = ["pdf", "jpg", "jpeg", "png"];
 
     if (!printable.includes(extension)) {
         alert("This file needs PDF conversion before printing.");
@@ -220,22 +287,19 @@ async function printFile(file) {
                         src="${url}"
                         style="width:100%;height:100vh;border:0">
                     </iframe>
+                    <script>
+                        window.onload = function() {
+                            setTimeout(() => window.print(), 1000);
+                        };
+                    <\/script>
                 </body>
                 </html>
             `);
-
-            printWindow.document.close();
-
-            printWindow.onload = () => {
-                setTimeout(() => {
-                    printWindow.print();
-                }, 1000);
-            };
         } else {
             printWindow.document.write(`
                 <html>
                 <body style="margin:0;text-align:center">
-                    <img id="printImage" src="${url}"
+                    <img src="${url}"
                         style="max-width:100%;max-height:100vh">
                     <script>
                         window.onload = function() {
@@ -245,12 +309,20 @@ async function printFile(file) {
                 </body>
                 </html>
             `);
-
-            printWindow.document.close();
         }
+
+        printWindow.document.close();
 
     } catch (error) {
         printWindow.close();
         alert("Print error: " + error.message);
     }
 }
+
+// Logout
+function logout() {
+    sessionStorage.removeItem("adminToken");
+    window.location.href = "login.html";
+}
+
+loadFiles();

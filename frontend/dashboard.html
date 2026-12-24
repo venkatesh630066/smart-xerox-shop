@@ -17,7 +17,6 @@
 
         <section>
             <h2>Customer Upload QR Code</h2>
-
             <p>Customers can scan this QR code to upload documents.</p>
 
             <div style="text-align:center; padding:20px;">
@@ -34,19 +33,34 @@
         </section>
 
         <section>
-            <h2>Uploaded Documents</h2>
+            <h2>Customer Documents</h2>
+
+            <label for="customerSearch">
+                Search by Registration ID
+            </label>
+
+            <input
+                type="text"
+                id="customerSearch"
+                placeholder="Enter Registration ID..."
+                style="width:100%; padding:14px; box-sizing:border-box; margin:10px 0 18px;"
+            >
 
             <button class="btn" onclick="loadFiles()">Refresh</button>
             <button class="btn" onclick="logout()">Logout</button>
 
-            <div id="fileList">Loading documents...</div>
+            <div id="fileList">
+                Loading documents...
+            </div>
         </section>
 
     </main>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
     <script>
-        const customerURL = "https://smart-xerox-shop-1.onrender.com/index.html";
+        const customerURL =
+            "https://smart-xerox-shop-1.onrender.com/index.html";
 
         new QRCode(document.getElementById("qrcode"), {
             text: customerURL,
