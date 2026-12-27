@@ -12,7 +12,7 @@ require("dotenv").config();
 
 const { createClient } = require("@supabase/supabase-js");
 
-// Check required environment variables
+// Required environment variables
 const requiredEnv = [
     "SUPABASE_URL",
     "SUPABASE_SECRET_KEY",
@@ -36,6 +36,9 @@ const BUCKET = "customer-files";
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+const ONE_HOUR = 60 * 60 * 1000;
+const UPLOAD_CONCURRENCY = 3;
+
 app.use(cors());
 app.use(express.json());
 
@@ -52,6 +55,7 @@ const allowed = [
     "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     "text/plain",
     "application/rtf",
+    "text/rtf",
     "image/jpeg",
     "image/png",
     "image/webp",
@@ -62,7 +66,7 @@ const allowed = [
     "image/heif"
 ];
 
-// Temporary disk upload storage
+// Temporary disk storage
 const TEMP_UPLOAD_DIR = path.join(
     os.tmpdir(),
     "smart-xerox-uploads"
@@ -231,11 +235,12 @@ app.post("/api/login", async (req, res) => {
     }
 });
 
-// Customer upload to Supabase
+// Customer upload
 app.post(
     "/api/upload",
     upload.array("documents"),
     async (req, res) => {
+
         const uploadedPaths = [];
         const savedIds = [];
 
@@ -272,11 +277,9 @@ app.post(
             const savedFiles = [];
             const batchId = crypto.randomUUID();
 
-            // Files expire after one hour
-            const ONE_HOUR = 60 * 60 * 1000;
+            // Process one file
+            async function processFile(file) {
 
-            // Process one file at a time
-            for (const file of req.files) {
                 const ext = path.extname(
                     file.originalname
                 ).toLowerCase();
@@ -287,6 +290,7 @@ app.post(
                     file.path
                 );
 
+                // Upload to Supabase
                 const { error: storageError } = await supabase
                     .storage
                     .from(BUCKET)
@@ -307,6 +311,7 @@ app.post(
                     uploadedAt.getTime() + ONE_HOUR
                 );
 
+                // Save database record
                 const { data, error: dbError } = await supabase
                     .from("customer_files")
                     .insert({
@@ -332,6 +337,37 @@ app.post(
                 });
             }
 
+            // Upload 3 files at a time
+            for (
+                let i = 0;
+                i < req.files.length;
+                i += UPLOAD_CONCURRENCY
+            ) {
+
+                const currentBatch = req.files.slice(
+                    i,
+                    i + UPLOAD_CONCURRENCY
+                );
+
+                const results = await Promise.allSettled(
+                    currentBatch.map(file => processFile(file))
+                );
+
+                const failed = results.find(
+                    result => result.status === "rejected"
+                );
+
+                if (failed) {
+                    throw failed.reason;
+                }
+            }
+
+            console.log(
+                "Upload successful:",
+                savedFiles.length,
+                "files"
+            );
+
             return res.json({
                 success: true,
                 message: "Documents uploaded successfully!",
@@ -343,7 +379,7 @@ app.post(
         } catch (error) {
             console.error("Upload error:", error.message);
 
-            // Roll back uploaded cloud files
+            // Roll back cloud files
             if (uploadedPaths.length > 0) {
                 const { error: rollbackStorageError } =
                     await supabase.storage
@@ -379,7 +415,7 @@ app.post(
             });
 
         } finally {
-            // Always clean temporary files
+            // Clean temporary files
             await Promise.all(
                 (req.files || []).map(file =>
                     fs.promises
@@ -391,7 +427,7 @@ app.post(
     }
 );
 
-// Admin: View uploaded cloud files
+// Admin: View uploaded files
 app.get("/api/files", verifyAdmin, async (req, res) => {
     try {
         await deleteExpiredFiles();
@@ -430,7 +466,7 @@ app.get("/api/files", verifyAdmin, async (req, res) => {
     }
 });
 
-// Admin: Download cloud file
+// Admin: Download file
 app.get(
     "/api/download/:id",
     verifyAdmin,
@@ -449,8 +485,9 @@ app.get(
                 });
             }
 
-            // Block expired downloads
-            if (new Date(file.expires_at).getTime() <= Date.now()) {
+            if (
+                new Date(file.expires_at).getTime() <= Date.now()
+            ) {
                 return res.status(410).json({
                     success: false,
                     message: "This file has expired"
@@ -495,7 +532,7 @@ app.get(
     }
 );
 
-// Admin: Delete cloud file
+// Admin: Delete file
 app.delete(
     "/api/files/:id",
     verifyAdmin,
@@ -571,6 +608,7 @@ app.listen(PORT, async () => {
             );
         } else {
             console.log("Supabase connected successfully!");
+
             console.log(
                 "Buckets:",
                 data.map(bucket => bucket.name)
@@ -579,7 +617,7 @@ app.listen(PORT, async () => {
 
         await deleteExpiredFiles();
 
-        // Check expired files every five minutes
+        // Cleanup every five minutes
         setInterval(deleteExpiredFiles, 5 * 60 * 1000);
 
     } catch (error) {
