@@ -20,10 +20,7 @@ uploadForm.addEventListener("submit", async function (event) {
         return;
     }
 
-    if (files.length > 10) {
-        uploadStatus.textContent = "You can upload up to 10 files only.";
-        return;
-    }
+    
 
     const allowedTypes = [
         "application/pdf",
